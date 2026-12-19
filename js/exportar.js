@@ -1,10 +1,12 @@
 // Exportação: PDF (jsPDF) e Excel (SheetJS). Se a biblioteca não carregar, usa impressão / CSV.
 // As bibliotecas (~1 MB) só são baixadas na primeira exportação, não ao abrir o sistema.
-import { S, CFG, esc, hoje, data as fdata, toast } from "./core.js?v=202611081100";
+import { S, CFG, esc, hoje, data as fdata, toast } from "./core.js?v=202612061714";
 
 const LIBS = {
-  xlsx: ["https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"],
-  pdf: ["https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", "https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"],
+  // Bibliotecas hospedadas junto com o site (pasta vendor): nenhum serviço externo participa da exportação.
+  // SheetJS 0.18.5 é usado só para GERAR planilhas (as falhas conhecidas dessa versão afetam apenas a LEITURA de arquivos).
+  xlsx: ["vendor/xlsx.full.min.js?v=1"],
+  pdf: ["vendor/jspdf.umd.min.js?v=4.2.1", "vendor/jspdf.plugin.autotable.min.js?v=5.0.9"],
 };
 const carregando = {};
 function script(url) {
@@ -118,6 +120,7 @@ export function imprimir(titulo, colunas, corpo, { info = [], totais = null, blo
     ${blocos.map((b) => `<div class="bl"><h3>${esc(b.titulo)}</h3>${b.linhas.map(([k, v]) => `<div><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join("")}</div>`).join("")}
     ${html}
     ${colunas.length ? `<table><thead><tr>${colunas.map((c) => `<th>${esc(c.l)}</th>`).join("")}</tr></thead><tbody>${corpo.map((l) => `<tr>${l.map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody>${totais ? `<tfoot><tr>${totais.map((t) => `<td>${esc(t ?? "")}</td>`).join("")}</tr></tfoot>` : ""}</table>` : ""}
-    <script>setTimeout(()=>print(),300)<\/script></body></html>`);
+    </body></html>`);
   w.document.close();
+  setTimeout(() => { try { w.focus(); w.print(); } catch { /* janela fechada */ } }, 300);
 }

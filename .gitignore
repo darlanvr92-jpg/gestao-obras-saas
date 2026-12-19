@@ -1,0 +1,16 @@
+# Nunca enviar ao GitHub: segredos, chaves e cópias de banco
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*service_role*
+*secret*
+*.sql.gz
+*.dump
+backup/
+backups/
+node_modules/
+.DS_Store
+Thumbs.db

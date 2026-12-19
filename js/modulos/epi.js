@@ -1,6 +1,6 @@
-import { sb, S, esc, ic, num, data, hoje, somaDias, tag, pode, toast, msgErro, q, tabela, formulario, modal, funcionariosOp, obrasOp, linkArquivo, ir, dataHora, limparCache } from "../core.js?v=202611081100";
-import { listaRecurso } from "../crud.js?v=202611081100";
-import { pdf } from "../exportar.js?v=202611081100";
+import { sb, S, esc, ic, num, data, hoje, somaDias, tag, pode, toast, msgErro, q, tabela, formulario, modal, funcionariosOp, obrasOp, linkArquivo, ir, dataHora, limparCache } from "../core.js?v=202612061714";
+import { listaRecurso } from "../crud.js?v=202612061714";
+import { pdf } from "../exportar.js?v=202612061714";
 
 export async function render(el, [aba = "epis"]) {
   const abas = [["epis", "EPIs"], ["entregas", "Entregas"], ["ficha", "Ficha por funcionário"], ["movimentos", "Movimentações"]];
@@ -54,7 +54,7 @@ const ABAS = {
         { l: "Comprovante", v: (r) => r.assinatura_path ? "Assinado" : "Pendente", f: (r) => r.assinatura_path ? `<button class="bt sec peq" data-ass="${esc(r.assinatura_path)}">${ic("ok")}Ver assinatura</button>` : tag("Sem assinatura", "lar") }],
       acoesLinha: (r) => pode("epi", "editar") ? `${!r.assinatura_path ? `<button class="bt sec peq" data-assinar="${r.id}">Assinar</button>` : ""}${!r.data_devolucao ? `<button class="bt sec peq" data-dev="${r.id}">Devolver</button>` : ""}` : "",
       aoCarregar: (cx, linhas) => {
-        cx.querySelectorAll("[data-ass]").forEach((b) => b.onclick = async () => window.open(await linkArquivo(b.dataset.ass, 600), "_blank"));
+        cx.querySelectorAll("[data-ass]").forEach((b) => b.onclick = async () => window.open(await linkArquivo(b.dataset.ass, 600), "_blank", "noopener"));
         cx.querySelectorAll("[data-assinar]").forEach((b) => b.onclick = () => assinatura(+b.dataset.assinar, rec));
         cx.querySelectorAll("[data-dev]").forEach((b) => b.onclick = () => formulario({ titulo: "Registrar devolução", campos: [{ k: "d", l: "Data da devolução", t: "date", req: true, padrao: hoje() }, { k: "r", l: "Retorna ao estoque (item em condições de uso)", t: "check", padrao: true, s2: true }],
           salvar: async (v) => { await q(sb.rpc("epi_devolver", { p_entrega: +b.dataset.dev, p_data: v.d, p_retorna_estoque: v.r })); toast("Devolução registrada.", "ok"); rec(); } }));

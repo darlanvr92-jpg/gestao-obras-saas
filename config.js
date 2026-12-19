@@ -14,4 +14,9 @@ window.CONFIG = {
 
   // Minutos sem uso até encerrar a sessão automaticamente
   MINUTOS_INATIVIDADE: 30,
+
+  // Verificação anti-robô (Cloudflare Turnstile) no login, cadastro e "esqueci a senha".
+  // Deixe vazio para desligar. Para ligar: cole aqui a "Site Key" PÚBLICA do Turnstile
+  // e ative o mesmo serviço em Supabase > Authentication > Attack Protection (com a Secret Key).
+  TURNSTILE_SITE_KEY: "",
 };

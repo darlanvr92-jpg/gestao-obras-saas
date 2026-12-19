@@ -1,9 +1,40 @@
 // =====================================================================
 //  APLICAÇÃO: login, cadastro, estrutura (menu/topo), rotas e notificações
 // =====================================================================
-import { sb, S, CFG, $, $$, esc, ic, toast, msgErro, pode, iniciais, data as fdata, debounce, limparCache, modal, ir } from "./core.js?v=202611081100";
+import { sb, S, CFG, $, $$, esc, ic, toast, msgErro, pode, iniciais, data as fdata, debounce, limparCache, modal, ir } from "./core.js?v=202612061714";
 
 const raiz = $("#raiz");
+
+// Proteção contra "clickjacking": o sistema não pode ser aberto dentro de outro site (iframe).
+if (window.top !== window.self) {
+  try { window.top.location = window.self.location.href; } catch { /* navegador bloqueou */ }
+  document.documentElement.innerHTML = "";
+  throw new Error("Aberto dentro de outro site: bloqueado por segurança.");
+}
+
+// ---------------- verificação anti-robô (Cloudflare Turnstile) ----------------
+// Só é ativada quando config.js tiver TURNSTILE_SITE_KEY. Sem a chave, os formulários funcionam como antes.
+let tsScript = null;
+function carregarTurnstile() {
+  return tsScript ??= new Promise((ok) => {
+    const s = document.createElement("script");
+    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; s.async = true;
+    s.onload = () => ok(!!window.turnstile); s.onerror = () => { tsScript = null; ok(false); };
+    document.head.appendChild(s);
+  });
+}
+function verificacao(form) {
+  const chave = CFG.TURNSTILE_SITE_KEY;
+  if (!chave) return { ativa: false, token: () => undefined, reset() {} };
+  const box = document.createElement("div"); box.style.marginTop = "12px"; box.style.minHeight = "65px";
+  form.querySelector(".form-erro").before(box);
+  let token = null, id = null;
+  carregarTurnstile().then((ok) => {
+    if (ok) id = window.turnstile.render(box, { sitekey: chave, language: "pt-br", callback: (t) => { token = t; }, "expired-callback": () => { token = null; }, "error-callback": () => { token = null; } });
+    else box.innerHTML = '<small class="verm">Não foi possível carregar a verificação de segurança. Verifique a internet e recarregue a página.</small>';
+  });
+  return { ativa: true, token: () => token || undefined, reset() { token = null; if (id !== null) try { window.turnstile.reset(id); } catch { /* */ } } };
+}
 const MENU = [
   { r: "dashboard", l: "Dashboard", i: "dashboard", m: "dashboard" },
   { r: "obras", l: "Obras", i: "obras", m: "obras" },
@@ -79,13 +110,15 @@ function telaLogin(msg = "") {
     </form>
     <p style="display:flex;justify-content:space-between;margin-top:14px;flex-wrap:wrap;gap:8px"><button class="lnk" id="esq">Esqueci minha senha</button><button class="lnk" id="cad">Cadastrar minha empresa</button></p>
   </div></div></div>`;
-  const f = $("#fl"), err = f.querySelector(".form-erro");
+  const f = $("#fl"), err = f.querySelector(".form-erro"), cap = verificacao(f);
   f.onsubmit = async (e) => {
     e.preventDefault();
     const email = f.email.value.trim().toLowerCase(), senha = f.senha.value;
     if (!email || !senha) { err.textContent = "Informe e-mail e senha."; err.classList.remove("oculto"); return; }
+    if (cap.ativa && !cap.token()) { err.textContent = "Confirme a verificação de segurança."; err.classList.remove("oculto"); return; }
     const b = f.querySelector("button"); b.disabled = true; b.textContent = "Entrando...";
-    const { error } = await sb.auth.signInWithPassword({ email, password: senha });
+    const { error } = await sb.auth.signInWithPassword({ email, password: senha, options: { captchaToken: cap.token() } });
+    cap.reset();
     b.disabled = false; b.textContent = "Entrar";
     if (error) { err.textContent = /banned/i.test(error.message) ? "Seu acesso está bloqueado. Fale com o administrador." : msgErro(error); err.classList.remove("oculto"); return; }
     entrar();
@@ -101,11 +134,15 @@ function telaEsqueci() {
     <div class="form-erro oculto"></div><button class="bt bloco" style="margin-top:16px;height:46px">Enviar link</button></form>
     <p><button class="lnk" id="volta">← Voltar para o login</button></p></div></div></div>`;
   $("#volta").onclick = () => telaLogin();
+  const cap = verificacao($("#fe"));
   $("#fe").onsubmit = async (e) => {
     e.preventDefault();
     const email = e.target.email.value.trim();
-    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
     const box = e.target.querySelector(".form-erro");
+    if (!email) { box.textContent = "Informe o e-mail."; box.classList.remove("oculto"); return; }
+    if (cap.ativa && !cap.token()) { box.textContent = "Confirme a verificação de segurança."; box.classList.remove("oculto"); return; }
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname, captchaToken: cap.token() });
+    cap.reset();
     if (error) { box.textContent = msgErro(error); box.classList.remove("oculto"); return; }
     raiz.querySelector(".caixa").innerHTML = `<h1>Verifique seu e-mail</h1><p class="mu">Se o e-mail estiver cadastrado, você receberá um link para criar uma nova senha. Confira também a caixa de spam.</p><button class="bt" id="volta2">Voltar ao login</button>`;
     $("#volta2").onclick = () => telaLogin();
@@ -145,17 +182,25 @@ async function telaCadastro() {
       <div class="form-erro oculto"></div><button class="bt bloco" style="margin-top:16px;height:46px">Criar conta</button>
     </form><p><button class="lnk" id="volta">← Já tenho conta</button></p></div></div></div>`;
   $("#volta").onclick = () => telaLogin();
+  const cap = verificacao($("#fc"));
   $("#fc").onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target, box = f.querySelector(".form-erro"), b = f.querySelector("button");
     const falha = (m) => { box.textContent = m; box.classList.remove("oculto"); };
     if (!f.aceite.checked) return falha("É preciso concordar com o tratamento dos dados.");
-    const corpo = { empresa: f.empresa.value, cnpj: f.cnpj.value, nome: f.nome.value, email: f.email.value, senha: f.senha.value, plano: f.plano.value };
+    if (cap.ativa && !cap.token()) return falha("Confirme a verificação de segurança.");
+    const corpo = { empresa: f.empresa.value, cnpj: f.cnpj.value, nome: f.nome.value, email: f.email.value, senha: f.senha.value, plano: f.plano.value, captcha: cap.token() };
     b.disabled = true; b.textContent = "Criando...";
     const { data: r, error } = await sb.functions.invoke("cadastro-empresa", { body: corpo });
+    cap.reset();
     b.disabled = false; b.textContent = "Criar conta";
     if (error) { let m = error.message; try { m = (await error.context.json()).erro || m; } catch { /* */ } return falha(m); }
     if (!r?.ok) return falha(r?.erro || "Não foi possível criar a conta.");
+    if (r.confirmar) {
+      raiz.querySelector(".caixa").innerHTML = `<h1>Confirme seu e-mail</h1><p class="mu">Enviamos um link de confirmação para <b>${esc(corpo.email.trim().toLowerCase())}</b>. Abra o e-mail e clique no link para ativar a conta. Confira também a caixa de spam.</p><button class="bt" id="volta2">Voltar ao login</button>`;
+      $("#volta2").onclick = () => telaLogin(); return;
+    }
+    if (cap.ativa) return telaLogin("Conta criada! Entre com seu e-mail e senha.");
     const { error: e2 } = await sb.auth.signInWithPassword({ email: corpo.email.trim().toLowerCase(), password: corpo.senha });
     if (e2) return telaLogin("Conta criada! Entre com seu e-mail e senha.");
     toast("Bem-vindo! Sua empresa foi criada.", "ok"); entrar();
@@ -218,11 +263,11 @@ function montarEstrutura() {
 
 // ---------------- rotas ----------------
 const MODULOS = {
-  dashboard: () => import("./modulos/dashboard.js?v=202611081100"), obras: () => import("./modulos/obras.js?v=202611081100"), compras: () => import("./modulos/compras.js?v=202611081100"),
-  notas: () => import("./modulos/notas.js?v=202611081100"), estoque: () => import("./modulos/estoque.js?v=202611081100"), epi: () => import("./modulos/epi.js?v=202611081100"),
-  diario: () => import("./modulos/diario.js?v=202611081100"), financeiro: () => import("./modulos/financeiro.js?v=202611081100"), relatorios: () => import("./modulos/relatorios.js?v=202611081100"),
-  fornecedores: () => import("./modulos/fornecedores.js?v=202611081100"), equipe: () => import("./modulos/equipe.js?v=202611081100"), configuracoes: () => import("./modulos/configuracoes.js?v=202611081100"),
-  plataforma: () => import("./modulos/plataforma.js?v=202611081100"),
+  dashboard: () => import("./modulos/dashboard.js?v=202612061714"), obras: () => import("./modulos/obras.js?v=202612061714"), compras: () => import("./modulos/compras.js?v=202612061714"),
+  notas: () => import("./modulos/notas.js?v=202612061714"), estoque: () => import("./modulos/estoque.js?v=202612061714"), epi: () => import("./modulos/epi.js?v=202612061714"),
+  diario: () => import("./modulos/diario.js?v=202612061714"), financeiro: () => import("./modulos/financeiro.js?v=202612061714"), relatorios: () => import("./modulos/relatorios.js?v=202612061714"),
+  fornecedores: () => import("./modulos/fornecedores.js?v=202612061714"), equipe: () => import("./modulos/equipe.js?v=202612061714"), configuracoes: () => import("./modulos/configuracoes.js?v=202612061714"),
+  plataforma: () => import("./modulos/plataforma.js?v=202612061714"),
 };
 let rotaAtual = "";
 async function rotear() {

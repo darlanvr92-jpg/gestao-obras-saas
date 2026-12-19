@@ -1,5 +1,5 @@
-import { sb, S, esc, ic, moeda, data, hoje, inicioMes, fimMes, somaMeses, obrasOp, pode, tag, barra, msgErro, q } from "../core.js?v=202611081100";
-import { barras, linhas, rosca, comparativo, mesCurto, CORES } from "../graficos.js?v=202611081100";
+import { sb, S, esc, ic, moeda, data, hoje, inicioMes, fimMes, somaMeses, obrasOp, pode, tag, barra, msgErro, q } from "../core.js?v=202612061714";
+import { barras, linhas, rosca, comparativo, mesCurto, CORES } from "../graficos.js?v=202612061714";
 
 export const STATUS_OBRA = { planejamento: ["Planejamento", "cinza"], andamento: ["Em andamento", "azul"], atrasada: ["Atrasada", "verm"], pausada: ["Pausada", "lar"], concluida: ["Concluída", "verde"], cancelada: ["Cancelada", "cinza"] };
 
@@ -73,7 +73,8 @@ async function carregar(el, fin) {
     el.querySelector("#g-prog").innerHTML = and.length ? `<div style="display:grid;gap:12px">${and.slice(0, 8).map((o) => `<div><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px"><a href="#obras/${o.id}"><b>${esc(o.nome)}</b></a><span>${o.progresso}%</span></div>${barra(o.progresso, o.status === "atrasada" ? "verm" : o.progresso >= 100 ? "verde" : "")}</div>`).join("")}</div>` : '<div class="vazio">Nenhuma obra em andamento.</div>';
     el.querySelector("#t-and").innerHTML = and.length ? `<div class="tabela-wrap"><table class="tab resp"><thead><tr><th>Obra</th><th>Cliente</th><th>Responsável</th><th>Conclusão</th><th>Entrega prevista</th><th>Situação</th></tr></thead><tbody>${and.map((o) => {
       const [sl, sc] = STATUS_OBRA[o.status] || [o.status, "cinza"];
-      return `<tr class="clic" onclick="location.hash='obras/${o.id}'"><td class="pri" data-l="Obra">${esc(o.codigo)} · ${esc(o.nome)}</td><td data-l="Cliente">${esc(o.cliente || "-")}</td><td data-l="Responsável">${esc(o.responsavel || "-")}</td><td data-l="Conclusão"><div style="display:flex;gap:8px;align-items:center;justify-content:flex-end">${barra(o.progresso)}<span>${o.progresso}%</span></div></td><td data-l="Entrega">${data(o.previsao) || "-"}</td><td data-l="Situação">${tag(sl, sc)}</td></tr>`;
+      return `<tr class="clic" data-ir="obras/${o.id}"><td class="pri" data-l="Obra">${esc(o.codigo)} · ${esc(o.nome)}</td><td data-l="Cliente">${esc(o.cliente || "-")}</td><td data-l="Responsável">${esc(o.responsavel || "-")}</td><td data-l="Conclusão"><div style="display:flex;gap:8px;align-items:center;justify-content:flex-end">${barra(o.progresso)}<span>${o.progresso}%</span></div></td><td data-l="Entrega">${data(o.previsao) || "-"}</td><td data-l="Situação">${tag(sl, sc)}</td></tr>`;
     }).join("")}</tbody></table></div>` : '<div class="vazio">Nenhuma obra em andamento. <a href="#obras">Cadastre a primeira obra</a>.</div>';
+    el.querySelectorAll("#t-and [data-ir]").forEach((tr) => tr.onclick = () => { location.hash = tr.dataset.ir; });
   } catch (e) { el.innerHTML = `<div class="card"><div class="vazio verm">${esc(msgErro(e))}</div></div>`; }
 }

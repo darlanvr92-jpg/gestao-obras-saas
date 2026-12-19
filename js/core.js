@@ -51,7 +51,15 @@ export function msgErro(e) {
   if (e?.code === "23503" || /foreign key/i.test(m)) return "Este registro está vinculado a outros dados e não pode ser excluído. Use arquivar/desativar.";
   if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return "Sem conexão com o servidor. Verifique a internet.";
   if (/Invalid login credentials/i.test(m)) return "E-mail ou senha incorretos.";
+  if (/captcha/i.test(m)) return "Confirme a verificação de segurança e tente novamente.";
+  if (/rate limit|too many/i.test(m) || e?.status === 429) return "Muitas tentativas. Aguarde alguns minutos e tente novamente.";
   if (/JWT|session/i.test(m)) return "Sua sessão expirou. Entre novamente.";
+  // erros técnicos do banco (estrutura, sintaxe, servidor) não são mostrados ao usuário: ficam só no console
+  if (/^(42|22|2B|2F|XX|08|53|54|55|57|58|P0002|P0003|PGRST)/.test(String(e?.code || ""))) {
+    console.error("Erro técnico:", e);
+    if (e.code === "23514" || String(e.code).startsWith("22")) return "Algum valor informado não é válido. Confira os campos.";
+    return "Não foi possível concluir a operação. Tente novamente; se continuar, fale com o suporte.";
+  }
   return m || "Ocorreu um erro inesperado.";
 }
 
@@ -258,11 +266,34 @@ export const funcionariosOp = async () => (await lista("funcionarios", () => sb.
 export const ir = (rota) => { if (location.hash === "#" + rota) window.dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = rota; };
 
 // ---------- anexos (Storage privado) ----------
-export async function enviarArquivo(entidade, entidadeId, arquivo, categoria = "outro") {
+// confere o conteúdo real do arquivo (assinatura dos primeiros bytes), não só o nome ou o tipo informado pelo navegador
+const EXT_OK = { jpg: "img", jpeg: "img", png: "img", webp: "img", heic: "img", heif: "img", pdf: "pdf", xml: "xml" };
+async function tipoReal(arquivo) {
+  const b = new Uint8Array(await arquivo.slice(0, 64).arrayBuffer());
+  const txt = new TextDecoder("latin1").decode(b);
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b[0] === 0x89 && txt.slice(1, 4) === "PNG") return "image/png";
+  if (txt.slice(0, 4) === "RIFF" && txt.slice(8, 12) === "WEBP") return "image/webp";
+  if (/^ftyp(heic|heix|hevc|heim|heis|mif1|msf1)/.test(txt.slice(4, 12))) return "image/heic";
+  if (txt.startsWith("%PDF-")) return "application/pdf";
+  if (/^(\xEF\xBB\xBF)?\s*<(\?xml|[A-Za-z])/.test(txt)) return "application/xml";
+  return "";
+}
+export async function validarArquivo(arquivo) {
+  if (!arquivo || !arquivo.size) throw new Error("Arquivo vazio.");
   if (arquivo.size > 10 * 1024 * 1024) throw new Error(`"${arquivo.name}" passa de 10 MB.`);
-  const ext = (arquivo.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const ext = (arquivo.name.split(".").pop() || "").toLowerCase();
+  const real = await tipoReal(arquivo);
+  const grupo = real.startsWith("image/") ? "img" : real === "application/pdf" ? "pdf" : real === "application/xml" ? "xml" : "";
+  if (!grupo || (EXT_OK[ext] && EXT_OK[ext] !== grupo)) throw new Error(`"${arquivo.name}" não é uma foto, PDF ou XML válido.`);
+  return real;
+}
+
+export async function enviarArquivo(entidade, entidadeId, arquivo, categoria = "outro") {
+  const real = await validarArquivo(arquivo);
+  const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "application/pdf": "pdf", "application/xml": "xml" }[real];
   const caminho = `${S.sessao.empresa.id}/${entidade}/${entidadeId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  let tipo = arquivo.type || (ext === "xml" ? "application/xml" : ext === "pdf" ? "application/pdf" : "");
+  const tipo = real; // o tipo gravado é o detectado pelo conteúdo
   const { error } = await sb.storage.from("anexos").upload(caminho, arquivo, { contentType: tipo, upsert: false });
   if (error) throw new Error(/mime|type/i.test(error.message) ? "Tipo de arquivo não permitido (use foto, PDF ou XML)." : error.message);
   const { error: e2 } = await sb.from("anexos").insert({ entidade, entidade_id: entidadeId, categoria, nome: arquivo.name, caminho, tipo_mime: tipo, tamanho: arquivo.size });

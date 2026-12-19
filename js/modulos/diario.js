@@ -1,7 +1,7 @@
-import { sb, S, esc, ic, data, hoje, tag, pode, toast, msgErro, q, tabela, formulario, obrasOp, ir, dataHora, linkArquivo, carregarImagens } from "../core.js?v=202611081100";
-import { listaRecurso } from "../crud.js?v=202611081100";
-import { anexos } from "../anexos.js?v=202611081100";
-import { pdf } from "../exportar.js?v=202611081100";
+import { sb, S, esc, ic, data, hoje, tag, pode, toast, msgErro, q, tabela, formulario, obrasOp, ir, dataHora, linkArquivo, carregarImagens } from "../core.js?v=202612061714";
+import { listaRecurso } from "../crud.js?v=202612061714";
+import { anexos } from "../anexos.js?v=202612061714";
+import { pdf } from "../exportar.js?v=202612061714";
 
 const CLIMA = ["Ensolarado", "Parcialmente nublado", "Nublado", "Chuvoso", "Chuva forte (paralisação)", "Frio", "Calor intenso"];
 const campos = (obras, aprovado) => [
@@ -82,7 +82,7 @@ async function galeria(el) {
     el.querySelector("#g-c").innerHTML = grupos.map((d) => `<div class="card" style="margin-bottom:14px"><div class="ct"><h3>${data(d.data)} · ${esc(d.obras?.nome)}</h3><a class="bt sec peq" href="#diario/${d.id}">Abrir diário</a></div><div class="cc"><div class="galeria">
       ${fotos.filter((f) => f.entidade_id === d.id).map((f) => `<a href="#" data-c="${esc(f.caminho)}"><img data-img="${esc(f.caminho)}" alt=""><small>${dataHora(f.criado_em)}</small></a>`).join("")}</div></div></div>`).join("");
     carregarImagens(el);
-    el.querySelectorAll("[data-c]").forEach((a) => a.onclick = async (e) => { e.preventDefault(); window.open(await linkArquivo(a.dataset.c, 600), "_blank"); });
+    el.querySelectorAll("[data-c]").forEach((a) => a.onclick = async (e) => { e.preventDefault(); window.open(await linkArquivo(a.dataset.c, 600), "_blank", "noopener"); });
   };
   el.querySelector("#g-o").onchange = carregar; carregar();
 }
